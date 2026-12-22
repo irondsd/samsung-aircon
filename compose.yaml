@@ -16,6 +16,7 @@ services:
       AC_HOST: ${AC_HOST:?Set AC_HOST in .env}
       AC_PUBLIC_KEY: ${AC_PUBLIC_KEY:?Set AC_PUBLIC_KEY in .env}
       AC_ALLOWED_HOSTS: ${AC_ALLOWED_HOSTS:-}
+      AC_CURRENCY: ${AC_CURRENCY:-USD}
     ports:
       - "${AC_BIND:-127.0.0.1}:4780:4780"
     volumes:
@@ -23,5 +24,11 @@ services:
         source: ${AC_CREDENTIALS:-${HOME}/.config/samsungaircon}
         target: /credentials
         read_only: true
+        bind:
+          create_host_path: false
+      # Usage history and electricity prices. Back this folder up to keep them.
+      - type: bind
+        source: ./data
+        target: /data
         bind:
           create_host_path: false

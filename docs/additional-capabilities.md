@@ -52,12 +52,22 @@ Applied here, this gives **2356.6 kWh**. Reading `running_time` as 0.1 h gives
 Wh for energy, or minutes for runtime, gives about 31 W or 3.1 kW, neither
 plausible as a lifetime average. This is a consistency check, not calibration.
 
+Seen later the same day on this unit:
+
+- **`date` is UTC.** The row for hour 13 existed when it was 10:43 at UTC-3.
+- The log started on the day the module first joined a network. The earlier lifetime
+  use appears only in the running totals.
+- A second row, 2026122213, read 23568 and 45195. That is 0.2 kWh and 0.5 h more,
+  after roughly half an hour of running, which fits both scales.
+- An hour's row did not change once written, so usage late in an hour can be counted
+  in the next row. Daily totals are more reliable than hourly ones.
+
 Limitations:
 
 - LocalThings deliberately enables this scale [only for dishwashers][transport].
   Its [ARTIK051 AC notes][usage] record plain Wh in a different, binary format,
   so Samsung's scale does vary by family.
-- One row gives no history, reset behavior or timezone check for this unit.
+- Reset behavior and how long the AC keeps the log are unknown.
 - Values are cumulative. Subtract readings; never sum rows.
 
 To calibrate: record both counters, run the AC for several hours, then compare

@@ -15,7 +15,8 @@ as it is.
 | GET /api/capabilities | Current ranges, available and advertised modes, resource list |
 | GET /api/device | Model, versions and region |
 | GET /api/diagnostics | Alarm list and diagnostic status, without starting a diagnostic cycle |
-| GET /api/energy | Raw usage log in `rows`. Avoid frequent requests because each downloads a database |
+| GET /api/energy | Usage log in `rows`, plus `prices` and `currency`. Avoid frequent requests because each downloads a database |
+| PUT /api/energy/price | Set the price per kWh from a day onwards, such as `{"since":"2026-12-22","perKwh":120.5}` |
 | GET /openapi.json | OpenAPI 3.1 operations and PATCH request schema |
 
 ```sh
@@ -28,6 +29,15 @@ Missing or unsupported option values can be null. The raw Samsung values
 remain in `options` and `rawOptions`. Poll state to pick up physical remote
 changes. Simultaneous state, diagnostics and capability requests share one
 in-flight state read. Later requests read the appliance again.
+
+## Usage history
+
+The server copies the AC's log into `aircon.sqlite` at startup, every 6 hours and on
+each `/api/energy` request. If the AC can't be reached, the response uses that copy.
+Rows hold running totals, in what appear to be tenths of a kWh and of an hour, so
+usage is the difference between two rows. `date` is `YYYYMMDDHH` in UTC.
+
+A price applies until the next one starts. Days before the first price use the first.
 
 ## Change settings
 
@@ -79,6 +89,8 @@ on a trusted network and never expose it to the internet.
 | AC_HOST, AC_PUBLIC_KEY | The AC's address and pinned key fingerprint |
 | AC_ALLOWED_HOSTS | Comma-separated names the server answers to. IP addresses and localhost always work |
 | AC_CREDENTIALS | Folder with `client.pem` and `token` |
+| AC_CURRENCY | Three-letter code for electricity costs, USD by default |
+| AC_DATA | Without Docker. Folder for `aircon.sqlite`, `./data` by default |
 | AC_BIND | Docker only. Host address that publishes port 4780, 127.0.0.1 by default |
 | HOST, PORT | Without Docker. Listen address and port, 127.0.0.1:4780 by default |
 

@@ -5,7 +5,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { ApiState, Controller, Snapshot, Usage } from "./controller";
+import type { ApiState, Controller, Snapshot } from "./controller";
 import {
   fanNames,
   hours,
@@ -17,6 +17,7 @@ import {
   sleepSteps,
   swings,
 } from "./labels";
+import { UsagePanel } from "./usage-panel";
 import { ModeIcon, PowerIcon, Unit } from "./unit";
 
 const POLL = 10_000;
@@ -73,6 +74,7 @@ function Panel({
   s: ApiState;
 }) {
   const mode = modes[s.mode as keyof typeof modes];
+  const outdoor = outdoorC(s.options.OutdoorTemp);
   return (
     <main className="panel">
       <header>
@@ -159,6 +161,7 @@ function Panel({
         </Group>
         {s.power && <Running controller={controller} snap={snap} s={s} />}
         <Details controller={controller} s={s} />
+        {outdoor !== null && <footer>Outdoors: {outdoor}°</footer>}
       </div>
     </main>
   );
@@ -399,18 +402,15 @@ function Running({
   );
 }
 
-type Extra = { usage?: Usage; version?: string; failed?: boolean };
+type Extra = { version?: string; failed?: boolean };
 
 function Details({ controller, s }: { controller: Controller; s: ApiState }) {
   const [extra, setExtra] = useState<Extra>();
-  // The usage log is a file download from the AC, so fetch it only on request.
   const load = async () => {
     setExtra({});
     try {
-      const rows = await controller.usage();
       const { information } = await controller.device();
       setExtra({
-        usage: rows.toSorted((a, b) => b.date - a.date)[0],
         version: information.Versions.map((v) => v.number).join(" / "),
       });
     } catch {
@@ -424,12 +424,6 @@ function Details({ controller, s }: { controller: Controller; s: ApiState }) {
   );
   const used = Number(s.options.FilterTime) / 10;
   const limit = Number(s.options.FilterAlarmTime);
-  const outdoor = outdoorC(s.options.OutdoorTemp);
-  const later = extra?.failed ? "Unavailable" : "Reading…";
-  const total = (n: number | undefined, unit: string) =>
-    n === undefined
-      ? later
-      : `About ${Math.round(n / 10).toLocaleString()} ${unit}`;
   return (
     <>
       {others.map((a) => (
@@ -449,41 +443,26 @@ function Details({ controller, s }: { controller: Controller; s: ApiState }) {
           </p>
         </section>
       )}
+      <UsagePanel controller={controller} />
       <details
         className="details"
         onToggle={(e) => {
           if (e.currentTarget.open && (!extra || extra.failed)) void load();
         }}
       >
-        <summary>Usage and device</summary>
+        <summary>Device</summary>
         <dl>
-          {outdoor !== null && (
-            <div>
-              <dt>Outdoors</dt>
-              <dd>About {outdoor}°</dd>
-            </div>
-          )}
-          <div>
-            <dt>Energy, lifetime</dt>
-            <dd>{total(extra?.usage?.power_usage, "kWh")}</dd>
-          </div>
-          <div>
-            <dt>Running time, lifetime</dt>
-            <dd>{total(extra?.usage?.running_time, "hours")}</dd>
-          </div>
           <div>
             <dt>Wi-Fi module</dt>
             <dd>{s.model}</dd>
           </div>
           <div>
             <dt>Software</dt>
-            <dd>{extra?.version ?? later}</dd>
+            <dd>
+              {extra?.version ?? (extra?.failed ? "Unavailable" : "Reading…")}
+            </dd>
           </div>
         </dl>
-        <p className="note">
-          Outdoor temperature, energy and running time are estimates. Samsung
-          doesn't document their units.
-        </p>
       </details>
     </>
   );

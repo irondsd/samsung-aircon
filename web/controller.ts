@@ -1,4 +1,6 @@
 import type { ApiState } from "../src/api";
+import type { Price } from "../src/history";
+import type { Usage } from "../src/usage";
 import type { settings } from "../src/commands";
 import type { z } from "zod";
 
@@ -6,7 +8,7 @@ export type { ApiState };
 export type Settings = z.infer<typeof settings>;
 export type Patch = Partial<Settings>;
 export type Program = Settings["preset"] | "Sleep";
-export type Usage = { date: number; power_usage: number; running_time: number };
+export type Energy = { rows: Usage[]; prices: Price[]; currency: string };
 
 /** One user action. Its patches go out in order, one request each. */
 type Change = { patches: Patch[]; shows: Partial<ApiState> };
@@ -97,14 +99,17 @@ export class Controller {
     for (const listener of this.listeners) listener();
   }
 
-  private async call<T>(path: string, patch?: Patch): Promise<T> {
+  private async call<T>(
+    path: string,
+    send?: { method: "PATCH" | "PUT"; body: object },
+  ): Promise<T> {
     let response: Response;
     try {
       response = await this.request(path, {
-        method: patch ? "PATCH" : "GET",
-        headers: patch ? { "Content-Type": "application/json" } : {},
-        body: patch && JSON.stringify(patch),
-        signal: AbortSignal.timeout(patch ? 90_000 : 45_000),
+        method: send?.method ?? "GET",
+        headers: send ? { "Content-Type": "application/json" } : {},
+        body: send && JSON.stringify(send.body),
+        signal: AbortSignal.timeout(send ? 90_000 : 45_000),
       });
     } catch {
       throw new Failure(SERVER_DOWN);
@@ -142,7 +147,9 @@ export class Controller {
     });
   }
 
-  usage = async () => (await this.call<{ rows: Usage[] }>("/api/energy")).rows;
+  energy = () => this.call<Energy>("/api/energy");
+  setPrice = (price: Price) =>
+    this.call<Energy>("/api/energy/price", { method: "PUT", body: price });
   device = () =>
     this.call<{
       information: {
@@ -228,7 +235,10 @@ export class Controller {
   private async send(patch: Patch) {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await this.call<ApiState>("/api/state", patch);
+        return await this.call<ApiState>("/api/state", {
+          method: "PATCH",
+          body: patch,
+        });
       } catch (error) {
         // Rejected before reaching the AC, so repeating it is safe.
         const busy =

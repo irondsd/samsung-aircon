@@ -15,7 +15,8 @@ COPY web ./web
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=4780 \
-    AC_CREDENTIALS=/credentials
+    AC_CREDENTIALS=/credentials \
+    AC_DATA=/data
 
 USER bun
 EXPOSE 4780

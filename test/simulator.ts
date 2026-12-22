@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import type { Transport } from "../src/transport";
 import { AcError } from "../src/transport";
 
@@ -44,6 +45,8 @@ export function simulate({ power = true, delay = 0 } = {}) {
     }
   }
 
+  const usage = usageLog(new Date());
+
   const request: Transport = async (path, body) => {
     await Bun.sleep(delay);
     if (control.down) throw new AcError("Timed out");
@@ -59,6 +62,7 @@ export function simulate({ power = true, delay = 0 } = {}) {
       });
     if (path === "/devices/0/configuration")
       return JSON.stringify({ Configuration: { region: "000" } });
+    if (path === "/files/usage.db") return usage;
     if (path !== "/devices") throw new AcError("HTTP 404", 404);
     return JSON.stringify({
       Devices: [
@@ -67,7 +71,14 @@ export function simulate({ power = true, delay = 0 } = {}) {
           type: "Air_Conditioner",
           description: "TP6X_RAC_15K",
           connected: true,
-          resources: ["Alarms", "Mode", "Operation", "Temperatures", "Wind"],
+          resources: [
+            "Alarms",
+            "EnergyConsumption",
+            "Mode",
+            "Operation",
+            "Temperatures",
+            "Wind",
+          ],
           Operation: { power: on ? "On" : "Off" },
           Mode: {
             modes: [mode],
@@ -85,10 +96,41 @@ export function simulate({ power = true, delay = 0 } = {}) {
               maximum: 30,
             },
           ],
+          EnergyConsumption: { saveLocation: "/files/usage.db" },
           Alarms: [{ alarmType: "Device", code: "FilterAlarm" }],
         },
       ],
     });
   };
   return Object.assign(control, { request });
+}
+
+/** Fourteen months of made-up evenings, heaviest in January. */
+function usageLog(now: Date) {
+  const db = new Database(":memory:");
+  db.run(
+    "CREATE TABLE power_usage_table(date INTEGER,power_usage INTEGER,running_time INTEGER)",
+  );
+  const insert = db.query("INSERT INTO power_usage_table VALUES(?,?,?)");
+  let power = 20000,
+    running = 40000;
+  const day = new Date(now.getFullYear(), now.getMonth() - 14, 1);
+  for (let n = 0; day < now; n++) {
+    const heat = 1 + Math.cos((day.getMonth() / 6) * Math.PI);
+    const hours = Math.round(heat * 3 + ((n * 7) % 5) - 1.5);
+    for (let h = 0; h < hours; h++) {
+      const at = new Date(day);
+      at.setHours(14 + h);
+      if (at > now) break;
+      power += 5 + ((n + h) % 4);
+      running += 10;
+      insert.run(
+        Number(at.toISOString().replace(/\D/g, "").slice(0, 10)),
+        power,
+        running,
+      );
+    }
+    day.setDate(day.getDate() + 1);
+  }
+  return Buffer.from(db.serialize()).toString("base64");
 }

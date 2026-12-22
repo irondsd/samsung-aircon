@@ -8,7 +8,12 @@ const server = Bun.serve({
   hostname: "127.0.0.1",
   port: Number(Bun.env.DEMO_PORT ?? 3100),
   routes: { "/": index },
-  fetch: createApi(new SamsungAC(simulate({ delay: 150 }).request)),
+  fetch: createApi(
+    new SamsungAC(simulate({ delay: 150 }).request),
+    [],
+    undefined,
+    "ARS",
+  ),
   development: { hmr: true },
 });
 console.log("Simulated AC at", server.url.href);

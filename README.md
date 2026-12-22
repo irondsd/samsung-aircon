@@ -36,8 +36,10 @@ If 8888 is closed and 2878 is open, you have an older generation. Try
 - Quiet, Fast, 2-Step, Comfort, Single User and Good Sleep
 - Auto-clean and the beep
 
-It also shows room temperature, alarms such as the filter reminder, and estimates
-of outdoor temperature, energy use and running time. The remote keeps working,
+It also shows room temperature, alarms such as the filter reminder, estimated outdoor
+temperature, and charts of energy use by week, month and year. Enter your electricity
+price to see them as costs. The AC only logs usage once it is on a network, so the
+charts start from that day. The remote keeps working,
 and its changes appear on the page within about 10 seconds.
 
 ## Setup
@@ -113,7 +115,8 @@ address, and set that address as `AC_HOST` in `.env`. The token stays valid.
 
 ### 5. Start it
 
-In `.env`, set `AC_BIND` to this computer's address on your network. Then:
+In `.env`, set `AC_BIND` to this computer's address on your network, and
+`AC_CURRENCY` to your currency. Then:
 
 ```sh
 docker compose up -d
@@ -127,6 +130,8 @@ docker compose start       # start again
 docker compose up -d --build   # after an update
 docker compose logs -f
 ```
+
+Usage history and prices are kept in `data/aircon.sqlite`. Back it up to keep them.
 
 ### Optional: a name instead of an address
 

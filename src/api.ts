@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { z } from "zod";
 import { SamsungAC, UpdateFailure } from "./client";
 import { settings, command, SettingConflict, type Command } from "./commands";
+import { History } from "./history";
 import { AcError } from "./transport";
 import type { State } from "./state";
 
@@ -17,6 +18,11 @@ const order = [
   "autoClean",
   "beep",
 ] as const satisfies readonly Command["set"][];
+
+const price = z.strictObject({
+  since: z.iso.date().describe("Local day this price starts on"),
+  perKwh: z.number().positive().max(1e6),
+});
 
 function parsePatch(data: unknown): Command[] {
   const result = patch.safeParse(data);
@@ -69,7 +75,7 @@ const endpoints = {
   "/api/capabilities": "Current limits and modes",
   "/api/device": "Model, versions and region",
   "/api/diagnostics": "Reported alarms and diagnostic status",
-  "/api/energy": "Raw usage log without inferred units",
+  "/api/energy": "Usage log kept by this server, and electricity prices",
 };
 
 function openapi() {
@@ -80,33 +86,49 @@ function openapi() {
   return {
     openapi: "3.1.0",
     info: { title: "Samsung AirCon", version: "1.0.0" },
-    paths: Object.fromEntries(
-      Object.entries(endpoints).map(([path, summary]) => [
-        path,
-        {
-          get: { summary, responses },
-          ...(path === "/api/state"
-            ? {
-                patch: {
-                  summary: "Apply settings in order and return confirmed state",
-                  description:
-                    "Power off alone. Sleep and preset are exclusive. Changes are not atomic.",
-                  requestBody: {
-                    required: true,
-                    content: {
-                      "application/json": {
-                        schema: { ...z.toJSONSchema(patch), minProperties: 1 },
-                        example: { power: true, mode: "Cool", targetC: 25 },
+    paths: {
+      "/api/energy/price": {
+        put: {
+          summary: "Set the price per kWh from a day onwards",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: z.toJSONSchema(price) } },
+          },
+          responses,
+        },
+      },
+      ...Object.fromEntries(
+        Object.entries(endpoints).map(([path, summary]) => [
+          path,
+          {
+            get: { summary, responses },
+            ...(path === "/api/state"
+              ? {
+                  patch: {
+                    summary:
+                      "Apply settings in order and return confirmed state",
+                    description:
+                      "Power off alone. Sleep and preset are exclusive. Changes are not atomic.",
+                    requestBody: {
+                      required: true,
+                      content: {
+                        "application/json": {
+                          schema: {
+                            ...z.toJSONSchema(patch),
+                            minProperties: 1,
+                          },
+                          example: { power: true, mode: "Cool", targetC: 25 },
+                        },
                       },
                     },
+                    responses,
                   },
-                  responses,
-                },
-              }
-            : {}),
-        },
-      ]),
-    ),
+                }
+              : {}),
+          },
+        ]),
+      ),
+    },
   };
 }
 
@@ -117,6 +139,15 @@ class HttpError extends Error {
   ) {
     super(message);
   }
+}
+
+async function body(req: Request): Promise<unknown> {
+  const type = req.headers.get("content-type")?.split(";")[0];
+  if (type?.trim().toLowerCase() !== "application/json")
+    throw new HttpError(415, "Expected application/json");
+  return req.json().catch(() => {
+    throw new HttpError(400, "Malformed JSON");
+  });
 }
 
 function json(
@@ -162,7 +193,12 @@ function trusted(req: Request, url: URL, hosts: readonly string[]) {
 }
 
 /** `hosts` are the names, besides IP addresses, that this server answers to. */
-export function createApi(ac = new SamsungAC(), hosts: readonly string[] = []) {
+export function createApi(
+  ac = new SamsungAC(),
+  hosts: readonly string[] = [],
+  history = new History(),
+  currency = "USD",
+) {
   const spec = openapi();
   let reading: Promise<State> | undefined;
   function read() {
@@ -174,6 +210,11 @@ export function createApi(ac = new SamsungAC(), hosts: readonly string[] = []) {
     }
     return reading;
   }
+  const energy = () => ({
+    rows: history.rows(),
+    prices: history.prices(),
+    currency,
+  });
   let writing = false;
   return async (req: Request): Promise<Response> => {
     try {
@@ -181,20 +222,20 @@ export function createApi(ac = new SamsungAC(), hosts: readonly string[] = []) {
       if (!trusted(req, url, hosts))
         return json({ error: "Forbidden origin or host" }, 403);
       const path = url.pathname;
-      if (!Object.hasOwn(endpoints, path) && path !== "/openapi.json")
+      if (
+        !Object.hasOwn(endpoints, path) &&
+        path !== "/openapi.json" &&
+        path !== "/api/energy/price"
+      )
         return json({ error: "Not found" }, 404);
+      if (req.method === "PUT" && path === "/api/energy/price") {
+        const result = price.safeParse(await body(req));
+        if (!result.success) throw new HttpError(422, "Invalid price or date");
+        history.setPrice(result.data);
+        return json(energy());
+      }
       if (req.method === "PATCH" && path === "/api/state") {
-        if (
-          req.headers
-            .get("content-type")
-            ?.split(";")[0]
-            ?.trim()
-            .toLowerCase() !== "application/json"
-        )
-          return json({ error: "Expected application/json" }, 415);
-        const data = await req.json().catch(() => {
-          throw new HttpError(400, "Malformed JSON");
-        });
+        const data = await body(req);
         const changes = parsePatch(data);
         if (writing)
           return json({ error: "Another update is in progress" }, 409);
@@ -206,9 +247,14 @@ export function createApi(ac = new SamsungAC(), hosts: readonly string[] = []) {
           writing = false;
         }
       }
-      if (req.method !== "GET")
+      if (req.method !== "GET" || path === "/api/energy/price")
         return json({ error: "Method not allowed" }, 405, {
-          Allow: path === "/api/state" ? "GET, PATCH" : "GET",
+          Allow:
+            path === "/api/state"
+              ? "GET, PATCH"
+              : path === "/api/energy/price"
+                ? "PUT"
+                : "GET",
         });
       switch (path) {
         case "/openapi.json":
@@ -232,7 +278,13 @@ export function createApi(ac = new SamsungAC(), hosts: readonly string[] = []) {
           });
         }
         case "/api/energy":
-          return json({ rows: await ac.usage() });
+          try {
+            history.merge(await ac.usage());
+          } catch (error) {
+            // Our copy still answers when the AC can't.
+            if (!history.rows().length) throw error;
+          }
+          return json(energy());
         default:
           return json({ error: "Not found" }, 404);
       }

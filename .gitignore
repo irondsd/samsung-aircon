@@ -44,3 +44,7 @@ credentials/
 # Samsung's manual is copyrighted
 *.pdf
 ._*
+
+# Usage history and prices
+data/*
+!data/.gitkeep
