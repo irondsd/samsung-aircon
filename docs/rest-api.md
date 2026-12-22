@@ -16,7 +16,7 @@ as it is.
 | GET /api/device | Model, versions and region |
 | GET /api/diagnostics | Alarm list and diagnostic status, without starting a diagnostic cycle |
 | GET /api/energy | Usage log in `rows`, plus `prices` and `currency`. Avoid frequent requests because each downloads a database |
-| GET /api/climate | Hourly averages of the recorded temperatures over 31 days. `outdoor` values are raw |
+| GET /api/climate | `hours` averages over 31 days, `quarters` 15-minute averages over the last day, and `runs`, when the AC was on and how. `outdoor` values are raw |
 | PUT /api/energy/price | Set the price per kWh from a day onwards, such as `{"since":"2026-12-22","perKwh":120.5}` |
 | GET /openapi.json | OpenAPI 3.1 operations and PATCH request schema |
 

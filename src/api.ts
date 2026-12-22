@@ -76,7 +76,7 @@ const endpoints = {
   "/api/device": "Model, versions and region",
   "/api/diagnostics": "Reported alarms and diagnostic status",
   "/api/climate":
-    "Hourly room and raw outdoor temperatures from the last 31 days",
+    "Room and raw outdoor temperatures, and when the AC ran, over 31 days",
   "/api/energy": "Usage log kept by this server, and electricity prices",
 };
 
@@ -279,11 +279,16 @@ export function createApi(
             diagnosis: s.diagnosis ?? null,
           });
         }
-        case "/api/climate":
+        case "/api/climate": {
+          const ago = (days: number) =>
+            new Date(Date.now() - days * 86_400_000);
           return json({
             since: history.climateSince(),
-            hours: history.climate(new Date(Date.now() - 31 * 86_400_000)),
+            quarters: history.climate(ago(1.1), 900),
+            hours: history.climate(ago(31), 3600),
+            runs: history.runs(ago(31)),
           });
+        }
         case "/api/energy":
           try {
             history.merge(await ac.usage());

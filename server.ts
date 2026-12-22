@@ -2,7 +2,7 @@ import index from "./web/index.html";
 import { join } from "node:path";
 import { createApi } from "./src/api";
 import { SamsungAC } from "./src/client";
-import { History } from "./src/history";
+import { History, READING_EVERY } from "./src/history";
 
 const port = Number(Bun.env.PORT ?? 4780);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -37,7 +37,7 @@ const record = () =>
     () => {},
   );
 void record();
-setInterval(record, 5 * 60 * 1000);
+setInterval(record, READING_EVERY * 1000);
 
 const server = Bun.serve({
   hostname: Bun.env.HOST ?? "127.0.0.1",

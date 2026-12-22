@@ -17,11 +17,22 @@ for (let ago = 30 * 24 * 12; ago >= 0; ago--) {
   const spell = 3 * Math.sin(ago / 900) + Math.sin(ago / 210);
   const outdoor = 25 + 6 * sun + spell;
   const power = hour >= 18 && hour < 23;
+  const warm = 26 + 1.6 * sun + spell / 2;
+  // Falls towards the target once the AC starts, and recovers afterwards.
+  const pull = power
+    ? 1 - Math.exp(-(hour - 18) * 1.5)
+    : hour >= 23
+      ? Math.exp(-(hour - 23))
+      : hour < 6
+        ? Math.exp(-(hour + 1))
+        : 0;
   history.record(
     {
       ...state,
       power,
-      roomC: Math.round(power ? 24.5 : 26 + 1.6 * sun + spell / 2),
+      targetC: 24,
+      fanSpeed: hour < 20 ? 3 : 1,
+      roomC: Math.round(warm + (Math.min(24, warm) - warm) * pull),
       options: {
         ...state.options,
         OutdoorTemp: String(Math.round(outdoor * 1.8 + 32)),

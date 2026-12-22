@@ -10,9 +10,9 @@ export interface Price {
   perKwh: number;
 }
 
-/** One hour of readings. Outdoor values are the AC's raw numbers. */
-export interface ClimateHour {
-  /** Start of the hour in Unix seconds. */
+/** Readings averaged over one slot. Outdoor values are the AC's raw numbers. */
+export interface ClimateSlot {
+  /** Start of the slot in Unix seconds. */
   at: number;
   readings: number;
   room: number;
@@ -22,9 +22,22 @@ export interface ClimateHour {
   outdoor: number | null;
   outdoorMin: number | null;
   outdoorMax: number | null;
-  /** Share of readings with the AC on, 0 to 1. */
-  on: number;
 }
+
+/** A stretch with the AC on and its settings unchanged, in Unix seconds. */
+export interface Run {
+  from: number;
+  to: number;
+  mode: string;
+  target: number;
+  fan: number;
+  preset: string | null;
+}
+
+/** Seconds between readings, and the longest silence to read across. One missed
+ * reading is likely a hiccup. More could hide the AC being switched. */
+export const READING_EVERY = 300;
+const LONGEST_GAP = 2 * READING_EVERY + 60;
 
 /** Our own copy of the AC's usage log, since how long the AC keeps it is
  * unknown, plus the electricity prices entered on the page. */
@@ -68,17 +81,50 @@ export class History {
       });
   }
 
-  climate(since: Date) {
+  /** Averages over slots of `seconds`, leaving out slots without readings. */
+  climate(since: Date, seconds: number) {
     return this.db
-      .query<ClimateHour, { since: number }>(
-        `SELECT at / 3600 * 3600 AS at, COUNT(*) AS readings,
+      .query<ClimateSlot, { since: number; seconds: number }>(
+        `SELECT at / $seconds * $seconds AS at, COUNT(*) AS readings,
           AVG(room) AS room, MIN(room) AS roomMin, MAX(room) AS roomMax,
           COUNT(outdoorRaw) AS outdoorReadings, AVG(outdoorRaw) AS outdoor,
-          MIN(outdoorRaw) AS outdoorMin, MAX(outdoorRaw) AS outdoorMax,
-          AVG(power) AS "on"
-        FROM reading WHERE at >= $since GROUP BY at / 3600 ORDER BY 1`,
+          MIN(outdoorRaw) AS outdoorMin, MAX(outdoorRaw) AS outdoorMax
+        FROM reading WHERE at >= $since GROUP BY at / $seconds ORDER BY 1`,
+      )
+      .all({ since: Math.floor(since.getTime() / 1000), seconds });
+  }
+
+  /** Each reading speaks for the time until the next one. */
+  runs(since: Date, now = new Date()) {
+    const end = Math.floor(now.getTime() / 1000);
+    const rows = this.db
+      .query<
+        Omit<Run, "from" | "to"> & { at: number; power: number },
+        { since: number }
+      >(
+        "SELECT at, power, mode, target, fan, preset FROM reading WHERE at >= $since ORDER BY at",
       )
       .all({ since: Math.floor(since.getTime() / 1000) });
+    const runs: Run[] = [];
+    rows.forEach(({ at, power, ...settings }, i) => {
+      if (!power) return;
+      const next = rows[i + 1]?.at;
+      const to =
+        next && next - at <= LONGEST_GAP
+          ? next
+          : Math.min(at + READING_EVERY, end);
+      const last = runs.at(-1);
+      if (
+        last?.to === at &&
+        last.mode === settings.mode &&
+        last.target === settings.target &&
+        last.fan === settings.fan &&
+        last.preset === settings.preset
+      )
+        last.to = to;
+      else runs.push({ from: at, to, ...settings });
+    });
+    return runs;
   }
 
   /** When the first reading was taken, in Unix seconds. */

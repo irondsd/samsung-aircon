@@ -4,9 +4,14 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import type { Climate, Controller } from "./controller";
+import type { Run } from "../src/history";
+import type { Climate, Controller, Settings } from "./controller";
+import { modes } from "./labels";
 import {
+  bands,
   degreeTicks,
+  describe,
+  hasTarget,
   merge,
   points,
   smoothPath,
@@ -28,10 +33,10 @@ const series = [
 const REFRESH = 5 * 60_000;
 // Drawing units. The chart scales to its column, so text stays near 1:1.
 const W = 360;
-const H = 190;
+const H = 204;
 const LEFT = 26;
 const RIGHT = 4;
-const TOP = 8;
+const TOP = 22;
 const BOTTOM = 24;
 
 const format = (d: Date, options: Intl.DateTimeFormatOptions) =>
@@ -39,6 +44,10 @@ const format = (d: Date, options: Intl.DateTimeFormatOptions) =>
 const clock = (d: Date) => format(d, { hour: "2-digit", minute: "2-digit" });
 const degrees = (n: number) =>
   `${n.toLocaleString(undefined, { maximumFractionDigits: 1 })}°`;
+const duration = (hours: number) =>
+  hours < 1
+    ? `${Math.round(hours * 60)} minutes`
+    : `${hours.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${hours === 1 ? "hour" : "hours"}`;
 const spread = (r: Range) =>
   Math.round(r.min) === Math.round(r.max)
     ? `${Math.round(r.min)}°`
@@ -111,10 +120,15 @@ function Loaded({ controller }: { controller: Controller }) {
       <Lines
         key={window}
         window={window}
-        data={points(climate.hours, window)}
+        data={points(climate, window)}
+        runs={climate.runs}
       />
       <p className="note">
-        {window === "month" ? "" : "Shaded while the AC was on. "}
+        {window === "day"
+          ? "Coloured while the AC was on, with a thin line at its set temperature. "
+          : window === "week"
+            ? "Coloured while the AC was on. "
+            : ""}
         Recorded since{" "}
         {format(new Date(climate.since * 1000), {
           day: "numeric",
@@ -128,15 +142,33 @@ function Loaded({ controller }: { controller: Controller }) {
   );
 }
 
-function Lines({ window, data }: { window: Window; data: Point[] }) {
+function Lines({
+  window,
+  data,
+  runs,
+}: {
+  window: Window;
+  data: Point[];
+  runs: Run[];
+}) {
   const [picked, setPicked] = useState<number>();
   const from = data[0]!.start.getTime();
   const to = data.at(-1)!.end.getTime();
-  const ticks = degreeTicks(
-    data
+  // Clipped to the drawing, since a run can begin before it does.
+  const visible = runs
+    .map((run) => ({
+      ...run,
+      from: Math.max(run.from, from / 1000),
+      to: Math.min(run.to, to / 1000),
+    }))
+    .filter((run) => run.to > run.from);
+  const targets = window === "day" ? visible.filter(hasTarget) : [];
+  const ticks = degreeTicks([
+    ...data
       .flatMap((p) => [p.room?.mean, p.outdoor?.mean])
       .filter((n) => n !== undefined),
-  );
+    ...targets.map((run) => run.target),
+  ]);
   const [low, high] = [ticks[0]!, ticks.at(-1)!];
   const x = (t: number) =>
     LEFT + ((t - from) / (to - from)) * (W - LEFT - RIGHT);
@@ -151,7 +183,9 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
       : `${format(p.start, { weekday: "short" })} ${clock(p.start)} to ${clock(p.end)}`;
   const label = (p: Point, i: number) =>
     window === "day"
-      ? p.start.getHours() % 6 === 0 && clock(p.start)
+      ? p.start.getHours() % 6 === 0 &&
+        p.start.getMinutes() === 0 &&
+        clock(p.start)
       : window === "week"
         ? p.start.getHours() === 12 && format(p.start, { weekday: "short" })
         : i % 7 === 1 &&
@@ -165,6 +199,17 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
       data.flatMap((p) => (p[key] ? [{ ...p[key], n: 1 }] : [])),
     );
     return all ? spread(all) : "–";
+  };
+  const running = () => {
+    if (selected && !selected.room) return "No readings";
+    const on = selected?.on ?? data.reduce((sum, p) => sum + p.on, 0);
+    if (!on) return "AC off";
+    if (!selected?.run || window === "month")
+      return `AC on for ${duration(on)}`;
+    // A 15-minute slot is short enough to name the settings alone.
+    return window === "day"
+      ? describe(selected.run)
+      : `${describe(selected.run)}, on for ${duration(on)}`;
   };
   const pick = (e: PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -201,6 +246,7 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
             </span>
           ))}
         </div>
+        <p>{running()}</p>
       </figcaption>
       <svg
         className="lines"
@@ -217,28 +263,24 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
         }
       >
         {window !== "month" &&
-          data.map(
-            (p) =>
-              p.on > 0 && (
+          bands(visible).map((band) => {
+            const [left, right] = [x(band.from * 1000), x(band.to * 1000)];
+            return (
+              <g key={band.from} className="band" data-mode={band.mode}>
                 <rect
-                  key={p.start.getTime()}
-                  className="on"
-                  x={x(p.start.getTime())}
+                  x={left}
                   y={TOP}
-                  // The part of this slot the AC ran for.
-                  width={
-                    x(
-                      p.start.getTime() +
-                        Math.min(
-                          p.on * 3_600_000,
-                          p.end.getTime() - p.start.getTime(),
-                        ),
-                    ) - x(p.start.getTime())
-                  }
+                  width={Math.max(1, right - left)}
                   height={H - TOP - BOTTOM}
                 />
-              ),
-          )}
+                {window === "day" && right - left > 30 && (
+                  <text x={(left + right) / 2} y={TOP - 7} textAnchor="middle">
+                    {modes[band.mode as Settings["mode"]]?.label ?? band.mode}
+                  </text>
+                )}
+              </g>
+            );
+          })}
         {ticks.map((t) => (
           <g key={t}>
             <path className="rule" d={`M${LEFT} ${y(t)}H${W - RIGHT}`} />
@@ -262,6 +304,13 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
             )
           );
         })}
+        {targets.map((run) => (
+          <path
+            key={run.from}
+            className="target"
+            d={`M${x(run.from * 1000)} ${y(run.target)}H${x(run.to * 1000)}`}
+          />
+        ))}
         {selected && (
           <path
             className="cursor"
@@ -278,7 +327,11 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
             />
             {data.map(
               (p, i) =>
-                p[key] && (
+                p[key] &&
+                // Quarter-hour dots would run together, so mark whole hours.
+                (window !== "day" ||
+                  p.start.getMinutes() === 0 ||
+                  picked === i) && (
                   <circle
                     key={i}
                     className={`dot ${line}`}
@@ -291,21 +344,24 @@ function Lines({ window, data }: { window: Window; data: Point[] }) {
           </g>
         ))}
       </svg>
-      <table className="sr-only">
-        <caption>{title}, average temperatures</caption>
-        <tbody>
-          {data.map((p) => (
-            <tr key={p.start.getTime()}>
-              <th scope="row">{name(p)}</th>
-              {series.map(({ key, label }) => (
-                <td key={key}>
-                  {label} {p[key] ? degrees(p[key].mean) : "no reading"}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="sr-only">
+        <table>
+          <caption>{title}, average temperatures</caption>
+          <tbody>
+            {data.map((p) => (
+              <tr key={p.start.getTime()}>
+                <th scope="row">{name(p)}</th>
+                {series.map(({ key, label }) => (
+                  <td key={key}>
+                    {label} {p[key] ? degrees(p[key].mean) : "no reading"}
+                  </td>
+                ))}
+                <td>{p.run ? describe(p.run) : p.room ? "AC off" : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

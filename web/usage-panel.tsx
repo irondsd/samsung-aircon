@@ -303,18 +303,20 @@ function Chart({
           ))}
         </div>
       </div>
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <tbody>
-          {bars.map((b) => (
-            <tr key={b.start.getTime()}>
-              <th scope="row">{name(b)}</th>
-              <td>{format(b)}</td>
-              <td>{hours(b.hours)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="sr-only">
+        <table>
+          <caption>{title}</caption>
+          <tbody>
+            {bars.map((b) => (
+              <tr key={b.start.getTime()}>
+                <th scope="row">{name(b)}</th>
+                <td>{format(b)}</td>
+                <td>{hours(b.hours)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

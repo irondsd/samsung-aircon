@@ -1,5 +1,5 @@
 import type { ApiState } from "../src/api";
-import type { ClimateHour, Price } from "../src/history";
+import type { ClimateSlot, Price, Run } from "../src/history";
 import type { Usage } from "../src/usage";
 import type { settings } from "../src/commands";
 import type { z } from "zod";
@@ -8,7 +8,13 @@ export type { ApiState };
 export type Settings = z.infer<typeof settings>;
 export type Patch = Partial<Settings>;
 export type Program = Settings["preset"] | "Sleep";
-export type Climate = { since: number | null; hours: ClimateHour[] };
+export type Climate = {
+  since: number | null;
+  /** The last day in 15-minute slots. */
+  quarters: ClimateSlot[];
+  hours: ClimateSlot[];
+  runs: Run[];
+};
 export type Energy = { rows: Usage[]; prices: Price[]; currency: string };
 
 /** One user action. Its patches go out in order, one request each. */

@@ -1,5 +1,6 @@
-import type { ClimateHour } from "../src/history";
-import { outdoorScale } from "./labels";
+import type { ClimateSlot, Run } from "../src/history";
+import type { Climate, Settings } from "./controller";
+import { fanNames, modes, outdoorScale, programs } from "./labels";
 
 export type Window = "day" | "week" | "month";
 export type Range = { mean: number; min: number; max: number };
@@ -10,33 +11,38 @@ export type Point = {
   outdoor?: Range;
   /** Hours the AC was on, as far as readings show. */
   on: number;
+  /** The settings it ran with for most of that time. */
+  run?: Run;
 };
 
-/** The last 24 hours by hour, 7 days by quarter day, or 30 days by day. Longer
+/** The last 24 hours by quarter hour, 7 days by quarter day, or 30 days by day. Longer
  * averages keep the longer views readable. */
 export function points(
-  hours: readonly ClimateHour[],
+  { quarters, hours, runs }: Pick<Climate, "quarters" | "hours" | "runs">,
   window: Window,
   now = new Date(),
 ): Point[] {
-  const [y, m, d, h] = [
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    now.getHours(),
-  ];
-  const [count, size] = { day: [24, 1], week: [28, 6], month: [30, 24] }[
+  const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  // Slot size in minutes.
+  const [count, size] = { day: [96, 15], week: [28, 360], month: [30, 1440] }[
     window
   ] as [number, number];
-  const last = Math.floor(h / size) * size;
-  const all = Array.from({ length: count }, (_, i) => {
+  const rows = window === "day" ? quarters : hours;
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const last = Math.floor(minute / size) * size;
+  const all = Array.from({ length: count }, (_, i): Point => {
     const at = last - (count - 1 - i) * size;
-    const start = new Date(y, m, d, at);
-    const end = new Date(y, m, d, at + size);
-    const inside = hours.filter(
-      (row) =>
-        row.at * 1000 >= start.getTime() && row.at * 1000 < end.getTime(),
-    );
+    const start = new Date(y, m, d, 0, at);
+    const end = new Date(y, m, d, 0, at + size);
+    const [from, to] = [start.getTime() / 1000, end.getTime() / 1000];
+    const inside = rows.filter((row) => row.at >= from && row.at < to);
+    const ran = runs
+      .map((run) => ({
+        run,
+        seconds: Math.min(run.to, to) - Math.max(run.from, from),
+      }))
+      .filter((r) => r.seconds > 0)
+      .sort((a, b) => b.seconds - a.seconds);
     return {
       start,
       end,
@@ -58,7 +64,8 @@ export function points(
             max: outdoorScale(r.outdoorMax!),
           })),
       ),
-      on: inside.reduce((sum, r) => sum + r.on, 0),
+      on: ran.reduce((sum, r) => sum + r.seconds, 0) / 3600,
+      run: ran[0]?.run,
     };
   });
   // Half a day averages far from a whole one, so today waits for tomorrow
@@ -66,6 +73,37 @@ export function points(
   return window === "month" && all.slice(0, -1).some((p) => p.room)
     ? all.slice(0, -1)
     : all;
+}
+
+/** Stretches in one mode, whatever else changed. */
+export function bands(runs: readonly Run[]) {
+  const out: Pick<Run, "from" | "to" | "mode">[] = [];
+  for (const { from, to, mode } of runs) {
+    const last = out.at(-1);
+    if (last?.to === from && last.mode === mode) last.to = to;
+    else out.push({ from, to, mode });
+  }
+  return out;
+}
+
+/** Fan mode has no target, and Fast ignores it. */
+export const hasTarget = (run: Run) =>
+  run.mode !== "Wind" && run.preset !== "Speed";
+
+/** Such as "Cooling to 24°, fan Medium". */
+export function describe(run: Run) {
+  const doing = modes[run.mode as Settings["mode"]]?.doing ?? run.mode;
+  const program =
+    run.preset && run.preset !== "Off"
+      ? (programs.find((p) => p.value === run.preset)?.label ?? run.preset)
+      : undefined;
+  return [
+    hasTarget(run) ? `${doing} to ${run.target}°` : doing,
+    program,
+    `fan ${fanNames[run.fan] ?? run.fan}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function merge(parts: readonly (Range & { n: number })[]) {
