@@ -75,6 +75,8 @@ const endpoints = {
   "/api/capabilities": "Current limits and modes",
   "/api/device": "Model, versions and region",
   "/api/diagnostics": "Reported alarms and diagnostic status",
+  "/api/climate":
+    "Hourly room and raw outdoor temperatures from the last 31 days",
   "/api/energy": "Usage log kept by this server, and electricity prices",
 };
 
@@ -277,6 +279,11 @@ export function createApi(
             diagnosis: s.diagnosis ?? null,
           });
         }
+        case "/api/climate":
+          return json({
+            since: history.climateSince(),
+            hours: history.climate(new Date(Date.now() - 31 * 86_400_000)),
+          });
         case "/api/energy":
           try {
             history.merge(await ac.usage());

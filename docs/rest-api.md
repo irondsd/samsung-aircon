@@ -16,6 +16,7 @@ as it is.
 | GET /api/device | Model, versions and region |
 | GET /api/diagnostics | Alarm list and diagnostic status, without starting a diagnostic cycle |
 | GET /api/energy | Usage log in `rows`, plus `prices` and `currency`. Avoid frequent requests because each downloads a database |
+| GET /api/climate | Hourly averages of the recorded temperatures over 31 days. `outdoor` values are raw |
 | PUT /api/energy/price | Set the price per kWh from a day onwards, such as `{"since":"2026-12-22","perKwh":120.5}` |
 | GET /openapi.json | OpenAPI 3.1 operations and PATCH request schema |
 
@@ -38,6 +39,23 @@ Rows hold running totals, in what appear to be tenths of a kWh and of an hour, s
 usage is the difference between two rows. `date` is `YYYYMMDDHH` in UTC.
 
 A price applies until the next one starts. Days before the first price use the first.
+
+## Temperature readings
+
+Every 5 minutes the server stores one row in the `reading` table of `aircon.sqlite`.
+The AC keeps no temperature history itself. A gap means the AC or server was
+unreachable.
+
+| Column | Meaning |
+| --- | --- |
+| at | Unix seconds |
+| room, target | °C |
+| outdoorRaw | `OutdoorTemp` exactly as sent, with no conversion |
+| power | 1 when on |
+| mode, fan, preset | The AC's own values |
+
+The page converts `outdoorRaw` in one function, `outdoorScale` in `web/labels.ts`.
+Calibrating it there corrects old readings too.
 
 ## Change settings
 

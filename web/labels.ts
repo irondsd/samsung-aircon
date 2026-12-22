@@ -81,8 +81,12 @@ export function lockedBy(s: ApiState, control: "target" | "fan" | "swing") {
   return `Set by the AC in ${modeLabel(s.mode)} mode.`;
 }
 
-/** Community scale for this port: whole degrees Fahrenheit. Uncalibrated. */
+/** Every outdoor reading is stored raw and converted here, so calibrating this
+ * corrects old ones too. For now it's the community's guess that the AC sends
+ * whole degrees Fahrenheit. */
+export const outdoorScale = (raw: number) => ((raw - 32) * 5) / 9;
+
 export function outdoorC(raw: string | undefined) {
   if (!raw || !/^\d+$/.test(raw)) return null;
-  return Math.round(((Number(raw) - 32) * 5) / 9);
+  return Math.round(outdoorScale(Number(raw)));
 }

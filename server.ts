@@ -27,6 +27,18 @@ const keep = () =>
 void keep();
 setInterval(keep, 6 * 60 * 60 * 1000);
 
+// Temperatures, for the charts and for calibrating the outdoor sensor. An
+// unreachable AC leaves a gap.
+const record = () =>
+  ac.state().then(
+    (state) => {
+      if (state.connected) history.record(state);
+    },
+    () => {},
+  );
+void record();
+setInterval(record, 5 * 60 * 1000);
+
 const server = Bun.serve({
   hostname: Bun.env.HOST ?? "127.0.0.1",
   port,

@@ -17,6 +17,7 @@ import {
   sleepSteps,
   swings,
 } from "./labels";
+import { ClimatePanel } from "./climate-panel";
 import { UsagePanel } from "./usage-panel";
 import { ModeIcon, PowerIcon, Unit } from "./unit";
 
@@ -443,6 +444,7 @@ function Details({ controller, s }: { controller: Controller; s: ApiState }) {
           </p>
         </section>
       )}
+      <ClimatePanel controller={controller} />
       <UsagePanel controller={controller} />
       <details
         className="details"

@@ -1,5 +1,5 @@
 import type { ApiState } from "../src/api";
-import type { Price } from "../src/history";
+import type { ClimateHour, Price } from "../src/history";
 import type { Usage } from "../src/usage";
 import type { settings } from "../src/commands";
 import type { z } from "zod";
@@ -8,6 +8,7 @@ export type { ApiState };
 export type Settings = z.infer<typeof settings>;
 export type Patch = Partial<Settings>;
 export type Program = Settings["preset"] | "Sleep";
+export type Climate = { since: number | null; hours: ClimateHour[] };
 export type Energy = { rows: Usage[]; prices: Price[]; currency: string };
 
 /** One user action. Its patches go out in order, one request each. */
@@ -147,6 +148,7 @@ export class Controller {
     });
   }
 
+  climate = () => this.call<Climate>("/api/climate");
   energy = () => this.call<Energy>("/api/energy");
   setPrice = (price: Price) =>
     this.call<Energy>("/api/energy/price", { method: "PUT", body: price });

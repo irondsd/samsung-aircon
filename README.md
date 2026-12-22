@@ -37,7 +37,8 @@ If 8888 is closed and 2878 is open, you have an older generation. Try
 - Auto-clean and the beep
 
 It also shows room temperature, alarms such as the filter reminder, estimated outdoor
-temperature, and charts of energy use by week, month and year. Enter your electricity
+temperature, charts of room and outdoor temperature, and charts of energy use by week,
+month and year. Enter your electricity
 price to see them as costs. The AC only logs usage once it is on a network, so the
 charts start from that day. The remote keeps working,
 and its changes appear on the page within about 10 seconds.
@@ -131,7 +132,7 @@ docker compose up -d --build   # after an update
 docker compose logs -f
 ```
 
-Usage history and prices are kept in `data/aircon.sqlite`. Back it up to keep them.
+Usage history, prices and temperature readings are kept in `data/aircon.sqlite`. Back it up to keep them.
 
 ### Optional: a name instead of an address
 

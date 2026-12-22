@@ -17,6 +17,7 @@
   --on-air: #ffffff;
   --case: #ffffff;
   --bar: #14719c;
+  --outdoor: #b8481a;
   --alert: #8f3a12;
   --alert-bg: #fbe9df;
   --wall: color-mix(in oklab, var(--air) 9%, var(--wall-base));
@@ -50,7 +51,8 @@
     --line: #36444b;
     --on-air: #0d1518;
     --case: #dbe3e6;
-    --bar: #4fb3e3;
+    --bar: #3f9fce;
+    --outdoor: #e07b45;
     --alert: #ffb48f;
     --alert-bg: #3b2318;
   }
@@ -714,6 +716,71 @@ footer {
 .slot[data-picked] span {
   color: var(--ink);
 }
+/* Temperature */
+.climate figcaption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.legend span {
+  text-align: center;
+}
+.legend b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.legend svg {
+  margin-right: 0.4rem;
+  width: 1.75rem;
+  height: 0.75rem;
+}
+.lines {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+.lines text {
+  fill: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lines .rule {
+  stroke: var(--muted);
+  stroke-opacity: 0.55;
+  stroke-dasharray: 1.5 3.5;
+}
+.lines .on {
+  fill: var(--ink);
+  fill-opacity: 0.07;
+}
+.lines .cursor {
+  stroke: var(--muted);
+}
+.line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.room-line {
+  stroke: var(--bar);
+}
+.outdoor-line {
+  stroke: var(--outdoor);
+  stroke-dasharray: 5 3.5;
+}
+.dot {
+  fill: var(--wall);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+
 .price {
   display: flex;
   flex-wrap: wrap;

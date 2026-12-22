@@ -93,6 +93,10 @@ favors Fahrenheit on port 8888. The −3 °C case is strong evidence for the off
 but on the older port 2878 protocol. A cold day would settle it: at a real 5 °C,
 expect raw 41 for Fahrenheit or 60 for the offset.
 
+The server records the raw value every 5 minutes with the AC's state, to settle this
+against real weather data. Direct sun heats the outdoor unit on the tested
+installation, so nights and overcast days should count most.
+
 The homebridge project also warns that some units drift toward room temperature
 when the compressor stops. Prefer readings taken while the AC is running.
 
