@@ -2,6 +2,7 @@
   "name": "samsung-aircon",
   "module": "index.ts",
   "type": "module",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "typecheck": "bun check",

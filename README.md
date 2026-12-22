@@ -49,7 +49,7 @@ network, which has no internet, so download everything first.
 ### 1. Download
 
 ```sh
-git clone <this repository> samsung-aircon
+git clone https://github.com/irondsd/samsung-aircon
 cd samsung-aircon
 bun install
 cp .env.example .env
@@ -198,4 +198,4 @@ Built on work by
 [homebridge-samsung-rac](https://github.com/Dean151/homebridge-samsung-rac) and
 [LocalThings](https://github.com/mbillow/localthings).
 
-Not affiliated with Samsung.
+[MIT licensed](LICENSE). Not affiliated with Samsung.
