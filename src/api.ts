@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { z } from "zod";
 import { SamsungAC, UpdateFailure } from "./client";
 import { settings, command, SettingConflict, type Command } from "./commands";
@@ -72,7 +72,7 @@ const endpoints = {
   "/api/energy": "Raw usage log without inferred units",
 };
 
-function openapi(secured: boolean) {
+function openapi() {
   const responses = {
     "200": { description: "Success" },
     default: { description: "JSON error" },
@@ -80,14 +80,6 @@ function openapi(secured: boolean) {
   return {
     openapi: "3.1.0",
     info: { title: "Samsung AirCon", version: "1.0.0" },
-    ...(secured
-      ? {
-          security: [{ bearer: [] }],
-          components: {
-            securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
-          },
-        }
-      : {}),
     paths: Object.fromEntries(
       Object.entries(endpoints).map(([path, summary]) => [
         path,
@@ -157,9 +149,21 @@ function failure(error: unknown) {
   return json({ error: "AC service unavailable", confirmed }, 503);
 }
 
-export function createApi(ac = new SamsungAC(), key?: string) {
-  const spec = openapi(!!key);
-  const auth = key ? Buffer.from("Bearer " + key) : null;
+/** The API is open to the network, so other websites must be kept out. A page
+ * cannot fake its Origin, and a hostile domain pointed at this server (DNS
+ * rebinding) shows up as a name that isn't on the list. */
+function trusted(req: Request, url: URL, hosts: readonly string[]) {
+  const name = url.hostname.replace(/^\[|\]$/g, "");
+  if (!isIP(name) && name !== "localhost" && !hosts.includes(name))
+    return false;
+  const origin = req.headers.get("origin");
+  // Compare hosts only, since a proxy may add HTTPS in front.
+  return !origin || (URL.canParse(origin) && new URL(origin).host === url.host);
+}
+
+/** `hosts` are the names, besides IP addresses, that this server answers to. */
+export function createApi(ac = new SamsungAC(), hosts: readonly string[] = []) {
+  const spec = openapi();
   let reading: Promise<State> | undefined;
   function read() {
     if (!reading) {
@@ -174,19 +178,8 @@ export function createApi(ac = new SamsungAC(), key?: string) {
   return async (req: Request): Promise<Response> => {
     try {
       const url = new URL(req.url);
-      const origin = req.headers.get("origin");
-      if (
-        (origin && origin !== url.origin) ||
-        (!auth && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname))
-      )
+      if (!trusted(req, url, hosts))
         return json({ error: "Forbidden origin or host" }, 403);
-      if (auth) {
-        const supplied = Buffer.from(req.headers.get("authorization") ?? "");
-        if (supplied.length !== auth.length || !timingSafeEqual(auth, supplied))
-          return json({ error: "API key required" }, 401, {
-            "WWW-Authenticate": "Bearer",
-          });
-      }
       const path = url.pathname;
       if (!Object.hasOwn(endpoints, path) && path !== "/openapi.json")
         return json({ error: "Not found" }, 404);

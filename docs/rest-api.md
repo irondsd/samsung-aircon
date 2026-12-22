@@ -1,9 +1,9 @@
 # Local REST API
 
-Run `bun run start` in the project directory. The Bun process listens on
-`http://127.0.0.1:3000` by default. It uses the paired account's files in
-`~/.config/samsungaircon/` and connects to the AC at `AC_HOST`. No other
-process needs the AC credentials. Stopping the server leaves the AC as it is.
+The server listens on port 4780, in Docker or with `bun run start`. It uses the
+paired credentials in `~/.config/samsungaircon/` and connects to the AC at
+`AC_HOST`. Clients never see those credentials. Stopping the server leaves the AC
+as it is.
 
 ## Resources
 
@@ -19,7 +19,7 @@ process needs the AC credentials. Stopping the server leaves the AC as it is.
 | GET /openapi.json | OpenAPI 3.1 operations and PATCH request schema |
 
 ```sh
-curl -sS http://127.0.0.1:3000/api/state
+curl -sS http://127.0.0.1:4780/api/state
 ```
 
 The state includes `observedAt` in UTC, `power`, `mode`, `roomC`, `targetC`,
@@ -31,12 +31,12 @@ in-flight state read. Later requests read the appliance again.
 
 ## Change settings
 
-Use the [client setting names and values](../README.md#controls) as JSON keys
+Use the [client setting names and values](../README.md#api) as JSON keys
 and values. Use JSON booleans and numbers. The following example **turns on
 the AC** if needed and sets cooling to 25 °C.
 
 ```sh
-curl -sS -X PATCH http://127.0.0.1:3000/api/state \
+curl -sS -X PATCH http://127.0.0.1:4780/api/state \
   -H 'Content-Type: application/json' \
   -d '{"power":true,"mode":"Cool","targetC":25,"fanSpeed":3}'
 ```
@@ -64,30 +64,23 @@ or automatic PUT retry occurs.
 | HTTP status | Meaning |
 | --- | --- |
 | 400, 413, 415, 422 | Malformed JSON, body over 4096 bytes, wrong media type or invalid settings |
-| 401, 403 | Missing or incorrect API key, or disallowed host or browser origin |
+| 403 | Disallowed host or browser origin |
 | 404, 405 | Unknown path or unsupported method |
 | 409 | Another update is running or a setting conflicts with current device state |
 | 502, 503, 504 | Appliance error, service unavailable or timeout |
 
 ## Network settings
 
-The default listener is for local programs. Any local process can control the AC.
-Set `AC_API_KEY` to require authentication even on loopback. For optional LAN
-access, set `AC_API_HOST` to this computer's LAN address, not the AC's address.
-`AC_API_PORT` defaults to 3000. A non-default bind requires a separate random key
-of at least 32 printable non-space ASCII characters. Store it in a private
-ignored `.env.local` or supply it through the process environment. Never reuse
-the Samsung device token.
+The API has no login, so anyone who can reach the port can control the AC. Keep it
+on a trusted network and never expose it to the internet.
 
-```sh
-export AC_API_KEY="$(openssl rand -hex 32)"
-AC_API_HOST=192.168.1.20 bun run start
-```
+| Variable | Purpose |
+| --- | --- |
+| AC_HOST, AC_PUBLIC_KEY | The AC's address and pinned key fingerprint |
+| AC_ALLOWED_HOSTS | Comma-separated names the server answers to. IP addresses and localhost always work |
+| AC_CREDENTIALS | Folder with `client.pem` and `token` |
+| AC_BIND | Docker only. Host address that publishes port 4780, 127.0.0.1 by default |
+| HOST, PORT | Without Docker. Listen address and port, 127.0.0.1:4780 by default |
 
-Authenticated clients send `Authorization: Bearer <API key>` on every request.
-The example generates a new key at each launch. Plain HTTP exposes the key
-to anyone able to observe that traffic. Use a trusted network or terminate TLS
-at a reverse proxy. Do not expose the server directly to the internet. The
-server does not enable cross-origin requests. The web interface at `/` is
-served from the same origin. The page itself loads without a key, and every API
-call it makes needs one.
+Requests with an unknown host name, or from another site's page, get 403. That
+blocks cross-site requests and DNS rebinding. The server does not enable CORS.

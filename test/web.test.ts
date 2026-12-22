@@ -1,18 +1,13 @@
 import { test, expect } from "bun:test";
 import { createApi } from "../src/api";
 import { SamsungAC } from "../src/client";
-import { Controller, programPatches, type KeyStore } from "../web/controller";
+import { Controller, programPatches } from "../web/controller";
 import { simulate } from "./simulator";
 
-const KEY = "k".repeat(32);
-
-function setup(options: { power?: boolean; key?: string } = {}) {
+function setup(options: { power?: boolean } = {}) {
   const ac = simulate(options);
-  const api = createApi(new SamsungAC(ac.request), options.key);
-  let stored: string | null = null;
-  const keys: KeyStore = { get: () => stored, set: (k) => void (stored = k) };
+  const api = createApi(new SamsungAC(ac.request));
   const web = new Controller(
-    keys,
     (path, init) => api(new Request("http://127.0.0.1:3000" + path, init)),
     { draft: 20, busy: 50 },
   );
@@ -125,15 +120,4 @@ test("reports a longer change made on another device", async () => {
   await Promise.all([other, idle(web)]);
   // 3 retries of 50 ms fall inside the other write, so this reports busy.
   expect(web.get().error).toContain("Another device");
-});
-
-test("locks without a key and unlocks with the right one", async () => {
-  const { web } = setup({ key: KEY });
-  await web.refresh();
-  expect(web.get()).toMatchObject({ phase: "locked", error: undefined });
-  await web.unlock("wrong");
-  expect(web.get()).toMatchObject({ phase: "locked" });
-  expect(web.get().error).toContain("wasn't accepted");
-  await web.unlock(` ${KEY}\n`);
-  expect(web.get()).toMatchObject({ phase: "ready", view: { power: true } });
 });

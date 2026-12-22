@@ -1,0 +1,7 @@
+# Serves the page at a plain name on port 80. Point ac.home at this computer in
+# your DNS, and add the same name to AC_ALLOWED_HOSTS in .env.
+http://ac.home {
+	# This computer's LAN address, which keeps the page off other interfaces.
+	bind 192.168.1.20
+	reverse_proxy 127.0.0.1:4780
+}

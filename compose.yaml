@@ -1,0 +1,27 @@
+name: samsung-aircon
+
+services:
+  app:
+    build: .
+    container_name: samsung-aircon
+    init: true
+    restart: unless-stopped
+    # Must be able to read the credential files, which only their owner can.
+    user: "${AC_UID:-1000}:${AC_GID:-1000}"
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      AC_HOST: ${AC_HOST:?Set AC_HOST in .env}
+      AC_PUBLIC_KEY: ${AC_PUBLIC_KEY:?Set AC_PUBLIC_KEY in .env}
+      AC_ALLOWED_HOSTS: ${AC_ALLOWED_HOSTS:-}
+    ports:
+      - "${AC_BIND:-127.0.0.1}:4780:4780"
+    volumes:
+      - type: bind
+        source: ${AC_CREDENTIALS:-${HOME}/.config/samsungaircon}
+        target: /credentials
+        read_only: true
+        bind:
+          create_host_path: false

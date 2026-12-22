@@ -12,7 +12,7 @@ export type Usage = { date: number; power_usage: number; running_time: number };
 type Change = { patches: Patch[]; shows: Partial<ApiState> };
 
 export type Snapshot = {
-  phase: "loading" | "locked" | "ready";
+  phase: "loading" | "ready";
   /** Confirmed state with unsent and unconfirmed changes laid over it. */
   view?: ApiState;
   sending: boolean;
@@ -24,9 +24,6 @@ export type Snapshot = {
   error?: string;
 };
 
-export type KeyStore = { get(): string | null; set(key: string): void };
-
-const UNLOCK = "The server needs its access key";
 const SERVER_DOWN = "The AirCon server isn't responding";
 
 class Failure extends Error {
@@ -70,7 +67,6 @@ export class Controller {
   };
 
   constructor(
-    private readonly keys: KeyStore,
     private readonly request: (
       path: string,
       init: RequestInit,
@@ -102,15 +98,11 @@ export class Controller {
   }
 
   private async call<T>(path: string, patch?: Patch): Promise<T> {
-    const key = this.keys.get();
     let response: Response;
     try {
       response = await this.request(path, {
         method: patch ? "PATCH" : "GET",
-        headers: {
-          ...(key ? { Authorization: "Bearer " + key } : {}),
-          ...(patch ? { "Content-Type": "application/json" } : {}),
-        },
+        headers: patch ? { "Content-Type": "application/json" } : {},
         body: patch && JSON.stringify(patch),
         signal: AbortSignal.timeout(patch ? 90_000 : 45_000),
       });
@@ -145,21 +137,9 @@ export class Controller {
   }
 
   private readFailed(error: Failure) {
-    if (error.status === 401)
-      this.publish({
-        phase: "locked",
-        error: this.keys.get() ? "That key wasn't accepted" : undefined,
-      });
-    else
-      this.publish({
-        offline: error.status ? "Can't reach the AC" : error.message,
-      });
-  }
-
-  unlock(key: string) {
-    this.keys.set(key.trim());
-    this.publish({ phase: "loading", error: undefined });
-    return this.refresh();
+    this.publish({
+      offline: error.status ? "Can't reach the AC" : error.message,
+    });
   }
 
   usage = async () => (await this.call<{ rows: Usage[] }>("/api/energy")).rows;
@@ -236,7 +216,6 @@ export class Controller {
         this.draft = this.active = undefined;
         this.queue = [];
         this.epoch++;
-        if (failure.status === 401) return this.readFailed(failure);
         this.publish({ error: explain(failure) });
         // The change may have landed anyway. Show what the AC says now, even
         // if an older read is still finishing.

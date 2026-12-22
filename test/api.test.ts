@@ -129,15 +129,11 @@ test("timeouts report earlier confirmed changes and never repeat a write", async
   expect(writes).toBe(2);
 });
 
-test("authentication, origin, methods and redacted failures", async () => {
+test("origin, host, methods and redacted failures", async () => {
   const ac = new SamsungAC(async () => {
     throw Error("private details");
   });
-  const auth = createApi(ac, "a".repeat(32));
-  expect((await auth(request())).status).toBe(401);
-  const headers = { authorization: "Bearer " + "a".repeat(32) };
-  expect((await auth(request("/api/health", { headers }))).status).toBe(200);
-  const api = createApi(ac);
+  const api = createApi(ac, ["ac.home"]);
   expect(
     (await api(new Request("http://outside.example/api/state"))).status,
   ).toBe(403);
@@ -150,6 +146,17 @@ test("authentication, origin, methods and redacted failures", async () => {
       )
     ).status,
   ).toBe(403);
+  const health = (url: string, origin?: string) =>
+    api(
+      new Request(url + "/api/health", { headers: origin ? { origin } : {} }),
+    ).then((r) => r.status);
+  expect(await health("http://ac.home", "http://ac.home")).toBe(200);
+  expect(await health("http://ac.home", "https://ac.home")).toBe(200);
+  expect(await health("http://192.168.1.20:4780")).toBe(200);
+  expect(await health("http://ac.home", "null")).toBe(403);
+  expect(await health("http://ac.home", "http://ac.home.evil.example")).toBe(
+    403,
+  );
   expect((await api(request("/api/missing"))).status).toBe(404);
   expect((await api(request("/api/state", { method: "POST" }))).status).toBe(
     405,

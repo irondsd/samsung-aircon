@@ -1,24 +1,18 @@
 import index from "./web/index.html";
 import { createApi } from "./src/api";
 
-const hostname = Bun.env.AC_API_HOST ?? "127.0.0.1";
-const port = Number(Bun.env.AC_API_PORT ?? 3000);
-const key = Bun.env.AC_API_KEY;
+const port = Number(Bun.env.PORT ?? 4780);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
-  throw new Error("Invalid AC_API_PORT");
-if (
-  (hostname !== "127.0.0.1" || key !== undefined) &&
-  (!key || !/^[!-~]{32,}$/.test(key))
-)
-  throw new Error(
-    "Set AC_API_KEY to at least 32 non-space ASCII characters for LAN access",
-  );
+  throw new Error("Invalid PORT");
+const hosts = (Bun.env.AC_ALLOWED_HOSTS ?? "")
+  .split(",")
+  .map((name) => name.trim().toLowerCase())
+  .filter(Boolean);
 const server = Bun.serve({
-  hostname,
+  hostname: Bun.env.HOST ?? "127.0.0.1",
   port,
-  // The page holds no secrets, so it loads without the key. Its API calls don't.
   routes: { "/": index },
-  fetch: createApi(undefined, key),
+  fetch: createApi(undefined, hosts),
   maxRequestBodySize: 4096,
   idleTimeout: 120,
   development: false,

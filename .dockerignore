@@ -1,0 +1,8 @@
+# Send only what the image needs, so credentials can't end up in it.
+**
+!package.json
+!bun.lock
+!tsconfig.json
+!server.ts
+!src/**
+!web/**

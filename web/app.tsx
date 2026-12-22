@@ -24,9 +24,7 @@ const POLL = 10_000;
 export function App({ controller }: { controller: Controller }) {
   const snap = useSyncExternalStore(controller.subscribe, controller.get);
 
-  const locked = snap.phase === "locked";
   useEffect(() => {
-    if (locked) return;
     const poll = () => {
       if (document.visibilityState === "visible") void controller.refresh();
     };
@@ -37,14 +35,13 @@ export function App({ controller }: { controller: Controller }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [controller, locked]);
+  }, [controller]);
 
   const air = snap.view?.power ? snap.view.mode : "Off";
   useEffect(() => {
     document.documentElement.dataset.air = air;
   }, [air]);
 
-  if (locked) return <Unlock controller={controller} error={snap.error} />;
   if (!snap.view)
     return (
       <main className="notice-page">
@@ -64,46 +61,6 @@ export function App({ controller }: { controller: Controller }) {
       </main>
     );
   return <Panel controller={controller} snap={snap} s={snap.view} />;
-}
-
-function Unlock({
-  controller,
-  error,
-}: {
-  controller: Controller;
-  error?: string;
-}) {
-  const [key, setKey] = useState("");
-  return (
-    <main className="notice-page">
-      <h1>Unlock the air conditioner</h1>
-      <p>
-        Run <code>bun run link</code> on the computer that hosts this page. Open
-        the link it prints, or paste the access key here.
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (key.trim()) void controller.unlock(key);
-        }}
-      >
-        <label htmlFor="access-key">Access key</label>
-        <input
-          id="access-key"
-          type="password"
-          autoComplete="current-password"
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-        />
-        {error && (
-          <p role="alert">{error}. Paste the whole key and try again.</p>
-        )}
-        <button className="solid" disabled={!key.trim()}>
-          Unlock
-        </button>
-      </form>
-    </main>
-  );
 }
 
 function Panel({

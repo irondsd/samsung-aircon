@@ -594,28 +594,8 @@ select {
   font-size: 1.5rem;
   text-wrap: balance;
 }
-.notice-page form {
-  display: grid;
-  gap: 0.6rem;
-  width: 100%;
-  justify-items: start;
-}
-.notice-page label {
-  font-weight: 600;
-}
-.notice-page input {
-  width: 100%;
-  min-height: 3rem;
-  padding: 0 0.85rem;
-  border: 1px solid var(--muted);
-  border-radius: 0.5rem;
-  background: var(--surface);
-}
 .notice-page [role="alert"] {
   color: var(--alert);
-}
-.notice-page .solid:disabled {
-  opacity: 0.55;
 }
 
 @media (min-width: 56rem) {
